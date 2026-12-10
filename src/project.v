@@ -34,14 +34,15 @@ module tt_um_mxfp4_systolic (
   reg signed [15:0] acc [0:2];
   reg signed [3:0]  scale_shift;
   reg [3:0]         act_buf0;
-  reg [3:0]         act_buf1;
   reg [1:0]         state;
   reg [1:0]         pack_phase;
+  reg [1:0]         pend_col;
   reg [1:0]         scale_idx;
   reg [2:0]         byte_cnt;
   reg [2:0]         rd_idx;
   reg [2:0]         perf_cycle;
   reg               expect_scale;
+  reg               commit_pend;
   reg               res_pkt_valid;
   reg               ovf_flag;
   reg               bus_strobe_d;
@@ -82,26 +83,23 @@ module tt_um_mxfp4_systolic (
     end
   endfunction
 
-  wire [3:0] a0 = act_buf0;
-  wire [3:0] a1 = (pack_phase == 2'd1) ? act_buf1 : uio_in[3:0];
-  wire [3:0] a2 = (pack_phase == 2'd1) ? uio_in[3:0] : uio_in[7:4];
+  wire mac_from_pend = (pend_col != 2'd0);
+  wire [1:0] mac_col = mac_from_pend
+                     ? ((pend_col == 2'd3) ? 2'd0 : pend_col)
+                     : ((pack_phase == 2'd0) ? 2'd0 :
+                        (pack_phase == 2'd1) ? 2'd2 : 2'd1);
+  wire [3:0] mac_act = mac_from_pend ? act_buf0 : uio_in[3:0];
 
-  wire signed [8:0] p00 = mac_prod(w[0], a0, is_int4);
-  wire signed [8:0] p01 = mac_prod(w[1], a1, is_int4);
-  wire signed [8:0] p02 = mac_prod(w[2], a2, is_int4);
-  wire signed [8:0] p10 = mac_prod(w[3], a0, is_int4);
-  wire signed [8:0] p11 = mac_prod(w[4], a1, is_int4);
-  wire signed [8:0] p12 = mac_prod(w[5], a2, is_int4);
-  wire signed [8:0] p20 = mac_prod(w[6], a0, is_int4);
-  wire signed [8:0] p21 = mac_prod(w[7], a1, is_int4);
-  wire signed [8:0] p22 = mac_prod(w[8], a2, is_int4);
+  wire [3:0] w_r0 = (mac_col == 2'd0) ? w[0] : ((mac_col == 2'd1) ? w[1] : w[2]);
+  wire [3:0] w_r1 = (mac_col == 2'd0) ? w[3] : ((mac_col == 2'd1) ? w[4] : w[5]);
+  wire [3:0] w_r2 = (mac_col == 2'd0) ? w[6] : ((mac_col == 2'd1) ? w[7] : w[8]);
 
-  wire signed [10:0] row_sum0 = $signed({{2{p00[8]}}, p00}) + $signed({{2{p01[8]}}, p01}) + $signed({{2{p02[8]}}, p02});
-  wire signed [10:0] row_sum1 = $signed({{2{p10[8]}}, p10}) + $signed({{2{p11[8]}}, p11}) + $signed({{2{p12[8]}}, p12});
-  wire signed [10:0] row_sum2 = $signed({{2{p20[8]}}, p20}) + $signed({{2{p21[8]}}, p21}) + $signed({{2{p22[8]}}, p22});
+  wire signed [8:0] p_r0 = mac_prod(w_r0, mac_act, is_int4);
+  wire signed [8:0] p_r1 = mac_prod(w_r1, mac_act, is_int4);
+  wire signed [8:0] p_r2 = mac_prod(w_r2, mac_act, is_int4);
 
-  wire signed [15:0] cur_acc = acc[scale_idx];
-  wire [3:0]         rsh     = 4'd0 - scale_shift[3:0];
+  wire signed [15:0] cur_acc   = acc[scale_idx];
+  wire [3:0]         rsh       = 4'd0 - scale_shift[3:0];
   wire signed [22:0] shifted_l = {{7{cur_acc[15]}}, cur_acc} << scale_shift[2:0];
 
   reg signed [15:0] scaled_out;
@@ -137,14 +135,15 @@ module tt_um_mxfp4_systolic (
       acc[2]         <= 16'sd0;
       scale_shift    <= 4'sd0;
       act_buf0       <= 4'd0;
-      act_buf1       <= 4'd0;
       state          <= ST_IDLE;
       pack_phase     <= 2'd0;
+      pend_col       <= 2'd0;
       scale_idx      <= 2'd0;
       byte_cnt       <= 3'd0;
       rd_idx         <= 3'd0;
       perf_cycle     <= 3'd0;
       expect_scale   <= 1'b0;
+      commit_pend    <= 1'b0;
       res_pkt_valid  <= 1'b0;
       ovf_flag       <= 1'b0;
       bus_strobe_d   <= 1'b0;
@@ -168,6 +167,21 @@ module tt_um_mxfp4_systolic (
           scale_idx     <= 2'd0;
         end else begin
           scale_idx <= scale_idx + 2'd1;
+        end
+      end else if (mac_from_pend) begin
+        acc[0]   <= acc[0] + {{7{p_r0[8]}}, p_r0};
+        acc[1]   <= acc[1] + {{7{p_r1[8]}}, p_r1};
+        acc[2]   <= acc[2] + {{7{p_r2[8]}}, p_r2};
+        if (pend_col == 2'd2)
+          perf_cycle <= perf_cycle + 3'd1;
+        pend_col <= 2'd0;
+        if (commit_pend || scale_commit_rise) begin
+          state         <= ST_SCALE_OUT;
+          scale_idx     <= 2'd0;
+          ovf_flag      <= 1'b0;
+          res_pkt_valid <= 1'b0;
+          rd_idx        <= 3'd0;
+          commit_pend   <= 1'b0;
         end
       end else if (scale_commit_rise) begin
         state         <= ST_SCALE_OUT;
@@ -195,6 +209,8 @@ module tt_um_mxfp4_systolic (
                 state         <= ST_STREAM_ACT;
                 expect_scale  <= 1'b1;
                 pack_phase    <= 2'd0;
+                pend_col      <= 2'd0;
+                commit_pend   <= 1'b0;
                 res_pkt_valid <= 1'b0;
                 perf_cycle    <= 3'd0;
               end
@@ -243,25 +259,22 @@ module tt_um_mxfp4_systolic (
               scale_shift  <= uio_in[3:0];
               expect_scale <= 1'b0;
             end else begin
+              acc[0]   <= acc[0] + {{7{p_r0[8]}}, p_r0};
+              acc[1]   <= acc[1] + {{7{p_r1[8]}}, p_r1};
+              acc[2]   <= acc[2] + {{7{p_r2[8]}}, p_r2};
+              act_buf0 <= uio_in[7:4];
               case (pack_phase)
                 2'd0: begin
-                  act_buf0   <= uio_in[3:0];
-                  act_buf1   <= uio_in[7:4];
+                  pend_col   <= 2'd1;
                   pack_phase <= 2'd1;
                 end
                 2'd1: begin
-                  acc[0]     <= acc[0] + {{5{row_sum0[10]}}, row_sum0};
-                  acc[1]     <= acc[1] + {{5{row_sum1[10]}}, row_sum1};
-                  acc[2]     <= acc[2] + {{5{row_sum2[10]}}, row_sum2};
                   perf_cycle <= perf_cycle + 3'd1;
-                  act_buf0   <= uio_in[7:4];
+                  pend_col   <= 2'd3;
                   pack_phase <= 2'd2;
                 end
                 default: begin
-                  acc[0]     <= acc[0] + {{5{row_sum0[10]}}, row_sum0};
-                  acc[1]     <= acc[1] + {{5{row_sum1[10]}}, row_sum1};
-                  acc[2]     <= acc[2] + {{5{row_sum2[10]}}, row_sum2};
-                  perf_cycle <= perf_cycle + 3'd1;
+                  pend_col   <= 2'd2;
                   pack_phase <= 2'd0;
                 end
               endcase
