@@ -1,17 +1,17 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
-  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  title:        "Streaming 3x3 MXFP4 Tensor Core"
+  author:       "jack065"
+  discord:      "y0dar"
+  description:  "Zero-buffer streaming 3x3 MXFP4/INT4 systolic tensor core with shared 16-bit saturating barrel shifter"
+  language:     "Verilog"
+  clock_hz:     25000000
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
   tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 3x4 or 4x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_mxfp4_systolic"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
@@ -23,34 +23,34 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "prec_mode[0]"
+  ui[1]: "prec_mode[1]"
+  ui[2]: "scale_en"
+  ui[3]: "rsvd_in[0]"
+  ui[4]: "rsvd_in[1]"
+  ui[5]: "bus_dir"
+  ui[6]: "bus_strobe"
+  ui[7]: "scale_commit"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "perf_cycle[0]"
+  uo[1]: "perf_cycle[1]"
+  uo[2]: "perf_cycle[2]"
+  uo[3]: "res_pkt_valid"
+  uo[4]: "core_busy"
+  uo[5]: "ovf_flag"
+  uo[6]: "array_state[0]"
+  uo[7]: "array_state[1]"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "host_data[0]"
+  uio[1]: "host_data[1]"
+  uio[2]: "host_data[2]"
+  uio[3]: "host_data[3]"
+  uio[4]: "host_data[4]"
+  uio[5]: "host_data[5]"
+  uio[6]: "host_data[6]"
+  uio[7]: "host_data[7]"
 
 # Do not change!
 yaml_version: 6
