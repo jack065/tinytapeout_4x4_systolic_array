@@ -3,7 +3,7 @@ project:
   title:        "Streaming 3x3 MXFP4 Tensor Core"
   author:       "jack065"
   discord:      "y0dar"
-  description:  "Zero-buffer streaming 3x3 MXFP4/INT4 systolic tensor core with shared 16-bit saturating barrel shifter"
+  description:  "Zero-buffer streaming 3x3 MXFP4 systolic tensor core with shared 16-bit saturating barrel shifter"
   language:     "Verilog"
   clock_hz:     25000000
 

@@ -27,7 +27,6 @@ module tt_um_mxfp4_systolic (
   wire       bus_strobe   = ui_in[6];
   wire       scale_commit = ui_in[7];
 
-  wire is_int4      = (prec_mode == 2'b10);
   wire eff_scale_en = scale_en && (prec_mode != 2'b11);
 
   reg [3:0]         w [0:8];
@@ -39,7 +38,6 @@ module tt_um_mxfp4_systolic (
   reg [1:0]         pend_col;
   reg [1:0]         scale_idx;
   reg [2:0]         byte_cnt;
-  reg [2:0]         rd_idx;
   reg [2:0]         perf_cycle;
   reg               expect_scale;
   reg               commit_pend;
@@ -51,35 +49,35 @@ module tt_um_mxfp4_systolic (
   wire bus_strobe_rise   = bus_strobe && !bus_strobe_d;
   wire scale_commit_rise = scale_commit && !scale_commit_d;
 
-  function [3:0] dec_mag;
-    input [3:0] nib;
-    input       int4_mode;
+  function [1:0] e2m1_exp;
+    input [2:0] n;
     begin
-      if (int4_mode) begin
-        dec_mag = nib[3] ? (4'd0 - nib) : nib;
-      end else begin
-        case (nib[2:0])
-          3'd0: dec_mag = 4'd0;
-          3'd1: dec_mag = 4'd1;
-          3'd2: dec_mag = 4'd2;
-          3'd3: dec_mag = 4'd3;
-          3'd4: dec_mag = 4'd4;
-          3'd5: dec_mag = 4'd6;
-          3'd6: dec_mag = 4'd8;
-          3'd7: dec_mag = 4'd12;
-        endcase
-      end
+      case (n)
+        3'd2, 3'd5: e2m1_exp = 2'd1;
+        3'd4, 3'd7: e2m1_exp = 2'd2;
+        3'd6:       e2m1_exp = 2'd3;
+        default:    e2m1_exp = 2'd0;
+      endcase
     end
   endfunction
 
-  function signed [8:0] mac_prod;
+  function signed [8:0] mac_prod_e2m1;
     input [3:0] wn;
     input [3:0] an;
-    input       int4_mode;
-    reg [7:0]   pmag;
+    reg         mw, ma;
+    reg [2:0]   esum;
+    reg [7:0]   base, pmag;
     begin
-      pmag = dec_mag(wn, int4_mode) * dec_mag(an, int4_mode);
-      mac_prod = (wn[3] ^ an[3]) ? -$signed({1'b0, pmag}) : $signed({1'b0, pmag});
+      if ((wn[2:0] == 3'd0) || (an[2:0] == 3'd0)) begin
+        pmag = 8'd0;
+      end else begin
+        mw   = wn[0] && (wn[2] || wn[1]);
+        ma   = an[0] && (an[2] || an[1]);
+        esum = {1'b0, e2m1_exp(wn[2:0])} + {1'b0, e2m1_exp(an[2:0])};
+        base = (mw && ma) ? 8'd9 : ((mw || ma) ? 8'd3 : 8'd1);
+        pmag = base << esum;
+      end
+      mac_prod_e2m1 = (wn[3] ^ an[3]) ? -$signed({1'b0, pmag}) : $signed({1'b0, pmag});
     end
   endfunction
 
@@ -94,34 +92,29 @@ module tt_um_mxfp4_systolic (
   wire [3:0] w_r1 = (mac_col == 2'd0) ? w[3] : ((mac_col == 2'd1) ? w[4] : w[5]);
   wire [3:0] w_r2 = (mac_col == 2'd0) ? w[6] : ((mac_col == 2'd1) ? w[7] : w[8]);
 
-  wire signed [8:0] p_r0 = mac_prod(w_r0, mac_act, is_int4);
-  wire signed [8:0] p_r1 = mac_prod(w_r1, mac_act, is_int4);
-  wire signed [8:0] p_r2 = mac_prod(w_r2, mac_act, is_int4);
+  wire signed [8:0] p_r0 = mac_prod_e2m1(w_r0, mac_act);
+  wire signed [8:0] p_r1 = mac_prod_e2m1(w_r1, mac_act);
+  wire signed [8:0] p_r2 = mac_prod_e2m1(w_r2, mac_act);
 
-  wire signed [15:0] cur_acc   = acc[scale_idx];
   wire [3:0]         rsh       = 4'd0 - scale_shift[3:0];
-  wire signed [22:0] shifted_l = {{7{cur_acc[15]}}, cur_acc} << scale_shift[2:0];
+  wire signed [22:0] shifted_l = {{7{acc[0][15]}}, acc[0]} << scale_shift[2:0];
+  wire               left_ovf  = (shifted_l[22:15] != {8{acc[0][15]}});
 
   reg signed [15:0] scaled_out;
   reg               scaled_ovf;
   always @(*) begin
     if (!eff_scale_en || (scale_shift == 4'sd0)) begin
-      scaled_out = cur_acc;
+      scaled_out = acc[0];
       scaled_ovf = 1'b0;
     end else if (scale_shift[3]) begin
-      scaled_out = cur_acc >>> rsh;
+      scaled_out = acc[0] >>> rsh;
       scaled_ovf = 1'b0;
+    end else if (left_ovf) begin
+      scaled_out = acc[0][15] ? 16'sh8000 : 16'sh7FFF;
+      scaled_ovf = 1'b1;
     end else begin
-      if (shifted_l > 23'sd32767) begin
-        scaled_out = 16'sd32767;
-        scaled_ovf = 1'b1;
-      end else if (shifted_l < -23'sd32768) begin
-        scaled_out = -16'sd32768;
-        scaled_ovf = 1'b1;
-      end else begin
-        scaled_out = shifted_l[15:0];
-        scaled_ovf = 1'b0;
-      end
+      scaled_out = shifted_l[15:0];
+      scaled_ovf = 1'b0;
     end
   end
 
@@ -140,7 +133,6 @@ module tt_um_mxfp4_systolic (
       pend_col       <= 2'd0;
       scale_idx      <= 2'd0;
       byte_cnt       <= 3'd0;
-      rd_idx         <= 3'd0;
       perf_cycle     <= 3'd0;
       expect_scale   <= 1'b0;
       commit_pend    <= 1'b0;
@@ -152,13 +144,10 @@ module tt_um_mxfp4_systolic (
       bus_strobe_d   <= bus_strobe;
       scale_commit_d <= scale_commit;
 
-      if (!bus_dir)
-        rd_idx <= 3'd0;
-      else if (bus_strobe_rise)
-        rd_idx <= (rd_idx == 3'd5) ? 3'd0 : (rd_idx + 3'd1);
-
       if (state == ST_SCALE_OUT) begin
-        acc[scale_idx] <= scaled_out;
+        acc[0] <= acc[1];
+        acc[1] <= acc[2];
+        acc[2] <= scaled_out;
         if (scaled_ovf)
           ovf_flag <= 1'b1;
         if (scale_idx == 2'd2) begin
@@ -167,6 +156,12 @@ module tt_um_mxfp4_systolic (
           scale_idx     <= 2'd0;
         end else begin
           scale_idx <= scale_idx + 2'd1;
+        end
+      end else if (bus_dir) begin
+        if (bus_strobe_rise) begin
+          acc[0] <= {acc[1][7:0], acc[0][15:8]};
+          acc[1] <= {acc[2][7:0], acc[1][15:8]};
+          acc[2] <= {acc[0][7:0], acc[2][15:8]};
         end
       end else if (mac_from_pend) begin
         acc[0]   <= acc[0] + {{7{p_r0[8]}}, p_r0};
@@ -180,7 +175,6 @@ module tt_um_mxfp4_systolic (
           scale_idx     <= 2'd0;
           ovf_flag      <= 1'b0;
           res_pkt_valid <= 1'b0;
-          rd_idx        <= 3'd0;
           commit_pend   <= 1'b0;
         end
       end else if (scale_commit_rise) begin
@@ -188,8 +182,7 @@ module tt_um_mxfp4_systolic (
         scale_idx     <= 2'd0;
         ovf_flag      <= 1'b0;
         res_pkt_valid <= 1'b0;
-        rd_idx        <= 3'd0;
-      end else if (bus_strobe_rise && !bus_dir) begin
+      end else if (bus_strobe_rise) begin
         case (state)
           ST_IDLE: begin
             case (uio_in[7:6])
@@ -198,7 +191,6 @@ module tt_um_mxfp4_systolic (
                 acc[1]        <= 16'sd0;
                 acc[2]        <= 16'sd0;
                 res_pkt_valid <= 1'b1;
-                rd_idx        <= 3'd0;
               end
               CMD_LOAD_W: begin
                 state         <= ST_LOAD_W;
@@ -293,12 +285,7 @@ module tt_um_mxfp4_systolic (
   assign uo_out[5]   = ovf_flag;
   assign uo_out[7:6] = state;
 
-  assign uio_out = (rd_idx == 3'd0) ? acc[0][7:0]  :
-                   (rd_idx == 3'd1) ? acc[0][15:8] :
-                   (rd_idx == 3'd2) ? acc[1][7:0]  :
-                   (rd_idx == 3'd3) ? acc[1][15:8] :
-                   (rd_idx == 3'd4) ? acc[2][7:0]  :
-                                      acc[2][15:8];
+  assign uio_out = acc[0][7:0];
   assign uio_oe  = {8{bus_dir}};
 
   wire _unused = &{ena, ui_in[4:3], 1'b0};

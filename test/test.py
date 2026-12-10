@@ -136,16 +136,12 @@ async def test_systolic_mxfp4_and_nvfp4(dut):
 
 
 @cocotb.test()
-async def test_systolic_int4_and_raw_bypass(dut):
+async def test_systolic_raw_and_bypass(dut):
     cocotb.start_soon(Clock(dut.clk, 40, unit="ns").start())
     await reset_dut(dut)
 
     weights = [0x8, 0x8, 0x8, 0x7, 0x8, 0x0, 0xF, 0x1, 0x8]
     acts = [[0x8, 0x8, 0x8], [0x7, 0xF, 0x8]]
-    exp_res, exp_ovf = gemm_3x3(weights, acts, shift=1, prec_mode=2, scale_en=1)
-    res, ovf, _ = await run_gemm(dut, weights, acts, shift=1, prec_mode=2, scale_en=1)
-    assert res == exp_res
-    assert ovf == exp_ovf
 
     exp_raw, exp_raw_ovf = gemm_3x3(weights, acts, shift=5, prec_mode=3, scale_en=1)
     res_raw, ovf_raw, _ = await run_gemm(dut, weights, acts, shift=5, prec_mode=3, scale_en=1)

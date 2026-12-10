@@ -1,10 +1,8 @@
 E2M1_2X = [0, 1, 2, 3, 4, 6, 8, 12]
 
 
-def dec_val(nib: int, prec_mode: int) -> int:
+def dec_val(nib: int, prec_mode: int = 0) -> int:
     nib &= 0xF
-    if prec_mode == 2:
-        return nib - 16 if (nib & 0x8) else nib
     mag = E2M1_2X[nib & 0x7]
     return -mag if (nib & 0x8) else mag
 

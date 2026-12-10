@@ -1,6 +1,6 @@
 ## How it works
 
-`tt_um_mxfp4_systolic` is a zero-buffer streaming 3×3 MXFP4/INT4 tensor core.
+`tt_um_mxfp4_systolic` is a zero-buffer streaming 3×3 MXFP4 (E2M1) tensor core.
 
 1. **Command Protocol (`uio[7:0]`, `bus_dir = 0`):**
    - `2'b00` (`PING`): Latches `0xA55A` into result bytes `0..1` and `0` into bytes `2..5`, asserting `res_pkt_valid` (`uo_out[3]`).
