@@ -1,17 +1,17 @@
 # Tiny Tapeout project information
 project:
-  title:        "Streaming 3x3 MXFP4 Tensor Core"
-  author:       "jack065"
-  discord:      "y0dar"
-  description:  "Zero-buffer streaming 3x3 MXFP4 systolic tensor core with shared 16-bit saturating barrel shifter"
+  title:        "Unified 4x4 Dual-Bank Multi-Format Tensor Core"
+  author:       "wong"
+  discord:      ""
+  description:  "4x4 MXFP4/INT4/UINT4 dual-bank tensor core with 16B activation buffer and shared 16-bit barrel shifter"
   language:     "Verilog"
   clock_hz:     25000000
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
-  tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 3x4 or 4x4
+  tiles: "1x2"
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_mxfp4_systolic"
+  top_module:  "tt_um_mxfp4_tensor_core"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
@@ -23,11 +23,11 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "prec_mode[0]"
-  ui[1]: "prec_mode[1]"
-  ui[2]: "scale_en"
-  ui[3]: "rsvd_in[0]"
-  ui[4]: "rsvd_in[1]"
+  ui[0]: "fmt_mode[0]"
+  ui[1]: "fmt_mode[1]"
+  ui[2]: "fmt_mode[2]"
+  ui[3]: "bank_sel"
+  ui[4]: "scale_en"
   ui[5]: "bus_dir"
   ui[6]: "bus_strobe"
   ui[7]: "scale_commit"

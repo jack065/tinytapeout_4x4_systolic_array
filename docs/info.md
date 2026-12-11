@@ -1,21 +1,18 @@
 ## How it works
 
-`tt_um_mxfp4_systolic` is a zero-buffer streaming 3×3 MXFP4 (E2M1) tensor core.
+`tt_um_mxfp4_tensor_core` is a unified `4×4` multi-format dual-bank tensor core for GF180MCU (`1x2` tile) at 25 MHz:
 
-1. **Command Protocol (`uio[7:0]`, `bus_dir = 0`):**
-   - `2'b00` (`PING`): Latches `0xA55A` into result bytes `0..1` and `0` into bytes `2..5`, asserting `res_pkt_valid` (`uo_out[3]`).
-   - `2'b01` (`LOAD_WEIGHTS`): Loads 9 4-bit weights (5 bytes, 2 nibbles/byte) into the 3×3 array.
-   - `2'b10` (`GEMM_STREAM`): Accepts a signed 4-bit `SCALE_BYTE` (`bits[3:0]`, `-8..+7`), then streams packed 4-bit activation vectors (3 nibbles per step, 2 nibbles/byte) on `bus_strobe` rising edges into three 16-bit signed accumulators.
-   - `2'b11` (`CLEAR_ACC`): Clears all three 16-bit accumulators and `ovf_flag`.
-2. **Post-Accumulation Scaling (`scale_commit`):** Pulsing `ui_in[7]` runs a shared 16-bit saturating barrel shifter across the 3 rows over 3 cycles (`core_busy = 1`), then asserts `res_pkt_valid` (`uo_out[3]`) for 6-byte little-endian readback over `uio[7:0]` (`bus_dir = 1`).
+- **Dual-Bank Weight Cache:** Two `4×4` 4-bit weight banks (`w0`, `w1`) controlled by `bank_sel` (`ui_in[3]`) for zero-stall ping-pong preloading or `W_hi`/`W_lo` & `W_gate`/`W_up` reuse.
+- **16-Byte Activation Buffer:** Streams 1–8 4-element vectors (`LOAD_ACT_AND_RUN`) and supports zero-restream re-execution (`RERUN_ACT_BUF`).
+- **5 Native Formats (`fmt_mode[2:0]`):** `000`=MXFP4 (`E2M1×E2M1`), `001`=`INT4×INT4`, `010`=`UINT4×UINT4`, `011`=`INT4×UINT4`, `100`=`UINT4×INT4`.
+- **Shared 16-Bit Barrel Shifter:** On `scale_commit`, scales all 4 accumulators across 4 cycles (`scale_en = 1`) or outputs raw 16-bit accumulators (`scale_en = 0`) for 8-byte little-endian readback.
 
 ## How to test
 
-1. Drive a 10–25 MHz clock on `clk` and pulse `rst_n` low then high.
-2. Send `CMD_CLEAR_ACC` (`0xC0`), `CMD_LOAD_WEIGHTS` (`0x40` + 5 weight bytes), and `CMD_GEMM_STREAM` (`0x80` + `SCALE_BYTE` + packed activation bytes) with `bus_strobe` pulses.
-3. Pulse `scale_commit` (`ui_in[7]`) for 1 cycle and wait 3 cycles for `res_pkt_valid` (`uo_out[3]`).
-4. Set `bus_dir = 1` (`ui_in[5] = 1`) and strobe `bus_strobe` 6 times to read the 3 × signed 16-bit little-endian results from `uio[7:0]`.
+1. Drive 10–25 MHz on `clk` and reset with `rst_n`.
+2. Load weights (`0x40` + 8 bytes), set scale (`0xC2` + `SCALE_BYTE`), and stream activations (`0x80 | vec_cnt_m1` + `(vec_cnt_m1+1)*2` bytes).
+3. Pulse `scale_commit` (`ui_in[7]`), wait 4 cycles for `res_pkt_valid` (`uo_out[3]`), and read 8 bytes with `bus_dir = 1`.
 
 ## External hardware
 
-None
+None — controlled directly by the stock Tiny Tapeout demo board RP2040/RP2350 over USB.
