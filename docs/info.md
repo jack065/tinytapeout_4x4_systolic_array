@@ -1,6 +1,6 @@
 ## How it works
 
-`tt_um_mxfp4_tensor_core` is a unified `4×4` multi-format dual-bank tensor core for GF180MCU (`1x2` tile) at 25 MHz:
+`tt_um_mxfp4_tensor_core` is a unified `4×4` multi-format dual-bank tensor core.
 
 - **Dual-Bank Weight Cache:** Two `4×4` 4-bit weight banks (`w0`, `w1`) controlled by `bank_sel` (`ui_in[3]`) for zero-stall ping-pong preloading or `W_hi`/`W_lo` & `W_gate`/`W_up` reuse.
 - **16-Byte Activation Buffer:** Streams 1–8 4-element vectors (`LOAD_ACT_AND_RUN`) and supports zero-restream re-execution (`RERUN_ACT_BUF`).
@@ -15,4 +15,4 @@
 
 ## External hardware
 
-None — controlled directly by the stock Tiny Tapeout demo board RP2040/RP2350 over USB.
+None.

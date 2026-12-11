@@ -1,8 +1,8 @@
 # Tiny Tapeout project information
 project:
   title:        "Unified 4x4 Dual-Bank Multi-Format Tensor Core"
-  author:       "wong"
-  discord:      ""
+  author:       "jack065"
+  discord:      "y0dar"
   description:  "4x4 MXFP4/INT4/UINT4 dual-bank tensor core with 16B activation buffer and shared 16-bit barrel shifter"
   language:     "Verilog"
   clock_hz:     25000000
